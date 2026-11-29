@@ -45,6 +45,7 @@ namespace TLDRevamp.Fixes
             if (!__runOriginal) return false;
             if (Net.Tpa.Holding(__instance.RB) || LoadFreeze.Holding) return false;
             if (__instance.RB == null || !__instance.RB.isKinematic || __instance.buried) return true;
+            if (FlyersFree && __instance.GetComponent<randomFlyer>() != null) { FlyersLetGo++; return true; }
             if (_partnerCall) return true;   // let go with its hitch partner: both were checked there
             int id = __instance.GetInstanceID();
             var p = __instance.transform.position;
@@ -90,19 +91,35 @@ namespace TLDRevamp.Fixes
             var p = it.transform.position;
             int n = Physics.RaycastNonAlloc(p + Vector3.up * 0.5f, Vector3.down, _hits, RayM, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             nearest = float.MaxValue;   // the hits come in no order
+            Collider under = null;
             for (int i = 0; i < n; i++)
             {
                 var c = _hits[i].collider;
                 if (c == null || c.transform.root == root) continue;
-                if (_hits[i].distance < nearest) nearest = _hits[i].distance;
+                if (_hits[i].distance < nearest) { nearest = _hits[i].distance; under = c; }
             }
             // the reach rule for loose items only: one in something (a car's trunk, bolted on) has that something as its
             // root, and its whole hierarchy's colliders (a car's ~200) were measured for each such item every second —
             // the streamer's once-a-second hitch grew from ~120 to ~300 ms (DevTest, 2026-11-10)
             bool loose = it.transform.parent == null;
             if (nearest < float.MaxValue && (!loose || nearest <= Reach(it, id, p) + NearM)) return true;
+            if (nearest < float.MaxValue && loose && BuildingUnder && under.GetComponentInParent<poiScript>() != null) { BuildingCarried++; return true; }
             return nearest < float.MaxValue && loose && Footprint && Supported(it);
         }
+
+        /// What waits for a floor is an item over the terrain (or over nothing) whose building isn't there yet. An item
+        /// over its building, the building loaded, is in the air where the game spawned it: a generated house puts some of
+        /// its items metres up (a compass and a biscuit 3.4 and 7.9 m over the floors under them, OldHouse, 2026-11-29),
+        /// and the game lets them fall at once. Held, they floated the whole HoldMaxS (a player: "floating items in
+        /// buildings that are generated"). Now the first solid thing under the item being part of a building lets it go.
+        /// A/B: false = before 2026-11-29 (held as any item out of reach).
+        public static bool BuildingUnder = true;
+        public static long BuildingCarried;
+
+        /// A bat (randomFlyer: a generated house spawns a few around it) flies: nothing is ever under it. Held, it hung
+        /// frozen 14-19 m over the terrain the whole HoldMaxS (OldHouse, 2026-11-29). A/B: false = held as any item.
+        public static bool FlyersFree = true;
+        public static long FlyersLetGo;
 
         /// The ray goes down from the item's middle: a plank lying across a repair pit, or a trailer standing over one, has
         /// the pit's floor 3 m under its middle and its ends or wheels on the edges. Held for HoldMaxS (2 minutes in the
@@ -193,6 +210,6 @@ namespace TLDRevamp.Fixes
 
         public static string Stats => "{\"enabled\":" + ("true") + ",\"held\":" + Held + ",\"heldFar\":" + HeldFar +
                                       ",\"released\":" + Released + ",\"timedOut\":" + TimedOut + ",\"waiting\":" + _held.Count +
-                                      ",\"footprint\":" + (Footprint ? "true" : "false") + ",\"footprintCarried\":" + FootprintCarried + ",\"hitchPairs\":" + (HitchPairs ? "true" : "false") + ",\"heldForPartner\":" + HeldForPartner + ",\"partnersLetGo\":" + PartnersLetGo + "}";
+                                      ",\"footprint\":" + (Footprint ? "true" : "false") + ",\"footprintCarried\":" + FootprintCarried + ",\"buildingUnder\":" + (BuildingUnder ? "true" : "false") + ",\"buildingCarried\":" + BuildingCarried + ",\"flyersLetGo\":" + FlyersLetGo + ",\"hitchPairs\":" + (HitchPairs ? "true" : "false") + ",\"heldForPartner\":" + HeldForPartner + ",\"partnersLetGo\":" + PartnersLetGo + "}";
     }
 }

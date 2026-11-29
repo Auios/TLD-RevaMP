@@ -170,6 +170,16 @@ static class TeleportPlacementTest
         Check(!(bool)prefix.Invoke(null, new object[] { p3, true }) && p3.RB.isKinematic, "nothing under any of it (a floor still to come): held");
         Physics.Box = (p, e) => new[] { p3.transform.Colliders[0] };
         Check(!(bool)prefix.Invoke(null, new object[] { p3, true }), "its own collider doesn't carry it");
+        // over its building, the building loaded: spawned in the air above a floor, let go as the game would
+        var house = new Collider(); house.transform.Item = new poiScript();
+        Physics.Hits = p => new[] { new RaycastHit { collider = house, point = new Vector3(p.x, -1, p.z), distance = 4.5f } };
+        Physics.Box = (p, e) => Array.Empty<Collider>();
+        var p4 = plank();
+        Check((bool)prefix.Invoke(null, new object[] { p4, true }), "over its loaded building: let go");
+        TLDRevamp.Fixes.UnfreezeOnGround.BuildingUnder = false;
+        var p5 = plank();
+        Check(!(bool)prefix.Invoke(null, new object[] { p5, true }) && p5.RB.isKinematic, "A/B: BuildingUnder off holds it (before)");
+        TLDRevamp.Fixes.UnfreezeOnGround.BuildingUnder = true;
         Console.WriteLine($"Teleport placement: {checks} checks passed");
     }
 }
@@ -288,6 +298,8 @@ public class attachablescript { public object utanfuto; public bool attached; pu
 public class attachgripscript { public object Grip; public tosaveitemscript tosaveitem; }
 public class seatscript : Component { public tosaveitemscript tosave; }
 public class pickupable : Component { }
+public class poiScript : Component { }
+public class randomFlyer : Component { }
 public class fpscontroller : Component
 {
     public fpscontroller() { transform = new Transform(); }

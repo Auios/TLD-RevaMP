@@ -204,6 +204,8 @@ namespace TLDRevamp
             ("TLDRevamp.Fixes.TrailerCreep.CreepMs", Kind.OptIn, "Other values tune TrailerCreep.CreepMs (2 km/h)."),
             ("TLDRevamp.Fixes.TrailerTongue.MaxShare", Kind.OptIn, "Other values tune max share for TrailerTongue."),
             ("TLDRevamp.Fixes.TrailerTongue.SingleAxleSpread", Kind.OptIn, "Other values tune TrailerTongue.SingleAxleSpread (m: wheels this close along the trailer count as one axle)."),
+            ("TLDRevamp.Fixes.UnfreezeOnGround.BuildingUnder", Kind.Test, "false: an item over a loaded building waits too (before 2026-11-29)."),
+            ("TLDRevamp.Fixes.UnfreezeOnGround.FlyersFree", Kind.Test, "false: a bat waits for ground like any item (before 2026-11-29)."),
             ("TLDRevamp.Fixes.UnfreezeOnGround.Footprint", Kind.Test, "false: the middle's ray only (before v0.69.2)."),
             ("TLDRevamp.Fixes.UnfreezeOnGround.HitchPairs", Kind.Test, "false: each on its own, as before)."),
             ("TLDRevamp.Fixes.UnfreezeOnGround.HoldMaxS", Kind.OptIn, "Other values tune hold max s for UnfreezeOnGround."),
