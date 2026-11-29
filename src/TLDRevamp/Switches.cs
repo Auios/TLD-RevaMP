@@ -209,6 +209,7 @@ namespace TLDRevamp
             ("TLDRevamp.Fixes.UnfreezeOnGround.BuildingUnder", Kind.Test, "false: an item over a loaded building waits too (before 2026-11-29)."),
             ("TLDRevamp.Fixes.UnfreezeOnGround.FlyersFree", Kind.Test, "false: a bat waits for ground like any item (before 2026-11-29)."),
             ("TLDRevamp.Fixes.UnfreezeOnGround.Footprint", Kind.Test, "false: the middle's ray only (before v0.69.2)."),
+            ("TLDRevamp.Fixes.UnfreezeOnGround.GroundThere", Kind.Test, "false: out of reach waits whatever is under it, the ground there included (before 2026-11-29)."),
             ("TLDRevamp.Fixes.UnfreezeOnGround.HitchPairs", Kind.Test, "false: each on its own, as before)."),
             ("TLDRevamp.Fixes.UnfreezeOnGround.HoldMaxS", Kind.OptIn, "Other values tune hold max s for UnfreezeOnGround."),
             ("TLDRevamp.Fixes.UnfreezeOnGround.NearM", Kind.OptIn, "Other values tune near m for UnfreezeOnGround."),

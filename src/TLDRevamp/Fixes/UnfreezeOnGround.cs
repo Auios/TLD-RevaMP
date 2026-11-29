@@ -104,6 +104,7 @@ namespace TLDRevamp.Fixes
             bool loose = it.transform.parent == null;
             if (nearest < float.MaxValue && (!loose || nearest <= Reach(it, id, p) + NearM)) return true;
             if (nearest < float.MaxValue && loose && BuildingUnder && under.GetComponentInParent<poiScript>() != null) { BuildingCarried++; return true; }
+            if (nearest < float.MaxValue && loose && GroundThere && !BuildingComing(p)) { GroundThereCarried++; return true; }
             return nearest < float.MaxValue && loose && Footprint && Supported(it);
         }
 
@@ -120,6 +121,20 @@ namespace TLDRevamp.Fixes
         /// frozen 14-19 m over the terrain the whole HoldMaxS (OldHouse, 2026-11-29). A/B: false = held as any item.
         public static bool FlyersFree = true;
         public static long FlyersLetGo;
+
+        /// The hold is for an item whose ground isn't there yet: a building whose floor comes later (the gas station's items
+        /// over terrain 5-10 m under its floor, 2026-11-10). Anything out of reach under it was held the same, though, ground
+        /// that was there included: a truck the game set down a little high over a field hung in the air (a player,
+        /// 2026-11-29), up to HoldMaxS each time someone came near, and if they left sooner it was stored in the air and hung
+        /// there at the next visit too; at a load the whole world waited for it (LoadFreeze). Now something under it, and no
+        /// building still to come there (PendingBuildings: its chunk not made yet, a building near it waiting to be placed
+        /// or not shown), lets it go as the game does. Nothing under it at all (terrain not made yet) still waits.
+        /// A/B: false = before 2026-11-29 (out of reach waits, whatever is under it).
+        public static bool GroundThere = true;
+        public static long GroundThereCarried;
+        /// Set by the plugin (PendingBuildings.At); unset (the unit tests), a building is always taken to be coming.
+        internal static System.Func<Vector3, bool> BuildingComingAt;
+        private static bool BuildingComing(Vector3 p) => BuildingComingAt == null || BuildingComingAt(p);
 
         /// The ray goes down from the item's middle: a plank lying across a repair pit, or a trailer standing over one, has
         /// the pit's floor 3 m under its middle and its ends or wheels on the edges. Held for HoldMaxS (2 minutes in the
@@ -210,6 +225,6 @@ namespace TLDRevamp.Fixes
 
         public static string Stats => "{\"enabled\":" + ("true") + ",\"held\":" + Held + ",\"heldFar\":" + HeldFar +
                                       ",\"released\":" + Released + ",\"timedOut\":" + TimedOut + ",\"waiting\":" + _held.Count +
-                                      ",\"footprint\":" + (Footprint ? "true" : "false") + ",\"footprintCarried\":" + FootprintCarried + ",\"buildingUnder\":" + (BuildingUnder ? "true" : "false") + ",\"buildingCarried\":" + BuildingCarried + ",\"flyersLetGo\":" + FlyersLetGo + ",\"hitchPairs\":" + (HitchPairs ? "true" : "false") + ",\"heldForPartner\":" + HeldForPartner + ",\"partnersLetGo\":" + PartnersLetGo + "}";
+                                      ",\"footprint\":" + (Footprint ? "true" : "false") + ",\"footprintCarried\":" + FootprintCarried + ",\"buildingUnder\":" + (BuildingUnder ? "true" : "false") + ",\"buildingCarried\":" + BuildingCarried + ",\"flyersLetGo\":" + FlyersLetGo + ",\"groundThere\":" + (GroundThere ? "true" : "false") + ",\"groundThereCarried\":" + GroundThereCarried + ",\"hitchPairs\":" + (HitchPairs ? "true" : "false") + ",\"heldForPartner\":" + HeldForPartner + ",\"partnersLetGo\":" + PartnersLetGo + "}";
     }
 }

@@ -180,6 +180,25 @@ static class TeleportPlacementTest
         var p5 = plank();
         Check(!(bool)prefix.Invoke(null, new object[] { p5, true }) && p5.RB.isKinematic, "A/B: BuildingUnder off holds it (before)");
         TLDRevamp.Fixes.UnfreezeOnGround.BuildingUnder = true;
+        // ground there (terrain under it, out of reach), no building coming at that place: let go as the game does
+        var terrainUnder = new Collider();
+        Physics.Hits = p => new[] { new RaycastHit { collider = terrainUnder, point = new Vector3(p.x, -1, p.z), distance = 4.5f } };
+        var hold = typeof(TLDRevamp.Fixes.UnfreezeOnGround).GetField("BuildingComingAt", BindingFlags.Static | BindingFlags.NonPublic);
+        hold.SetValue(null, (Func<Vector3, bool>)(at => false));
+        var p6 = plank();
+        Check((bool)prefix.Invoke(null, new object[] { p6, true }), "ground there, no building coming: let go");
+        hold.SetValue(null, (Func<Vector3, bool>)(at => true));
+        var p7 = plank();
+        Check(!(bool)prefix.Invoke(null, new object[] { p7, true }) && p7.RB.isKinematic, "a building still coming there: held");
+        hold.SetValue(null, (Func<Vector3, bool>)(at => false));
+        TLDRevamp.Fixes.UnfreezeOnGround.GroundThere = false;
+        var p8 = plank();
+        Check(!(bool)prefix.Invoke(null, new object[] { p8, true }) && p8.RB.isKinematic, "A/B: GroundThere off holds it (before)");
+        TLDRevamp.Fixes.UnfreezeOnGround.GroundThere = true;
+        Physics.Hits = p => Array.Empty<RaycastHit>();
+        var p9 = plank();
+        Check(!(bool)prefix.Invoke(null, new object[] { p9, true }) && p9.RB.isKinematic, "nothing under it at all (terrain not made yet): held");
+        hold.SetValue(null, null);
         Console.WriteLine($"Teleport placement: {checks} checks passed");
     }
 }
