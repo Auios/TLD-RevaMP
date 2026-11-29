@@ -113,10 +113,10 @@ namespace TLDRevamp
             {
                 var rb = reset.GetComponent<Button>();
                 rb.onClick = new Button.ButtonClickedEvent();
-                rb.onClick.AddListener(() => { RevampSettings.ResetToDefaults(); Refresh(ui); });
+                rb.onClick.AddListener(() => { RevampSettings.ResetToDefaults(); KeyBindings.ResetToDefaults(); Refresh(ui); });
                 var rt = reset.GetComponentInChildren<TextMeshProUGUI>();
                 if (rt != null) rt.text = "Reset";
-                AddHover(ui, reset.gameObject, "<b>Reset</b>\n\nPut every Revamp setting back to its recommended default.");
+                AddHover(ui, reset.gameObject, "<b>Reset</b>\n\nPut every Revamp setting and key back to its recommended default.");
             }
             toggleTpl.transform.SetParent(null, false);
             choiceTpl.transform.SetParent(null, false);

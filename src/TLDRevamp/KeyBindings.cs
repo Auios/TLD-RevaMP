@@ -62,6 +62,16 @@ namespace TLDRevamp
             }
         }
 
+        /// The Revamp tab's Reset: every key back to its default too (they live in the BepInEx config, not in the settings
+        /// file the settings' reset writes). The Reset left a key the player had bound where it was (issue 49: Bug report
+        /// on Page Down, its default Ctrl+Insert). A key being captured is let go.
+        internal static void ResetToDefaults()
+        {
+            _capturing = null;
+            foreach (var b in All)
+                if (b.Entry != null && b.Entry.DefaultValue is KeyboardShortcut d && !b.Entry.Value.Equals(d)) b.Entry.Value = d;
+        }
+
         /// One more section of keys after Register's (Dev Mode keys: the game's own, on a page of their own).
         internal static void AddSection(string header, string help, params (string Name, ConfigEntry<KeyboardShortcut> Entry)[] binds)
         {
