@@ -62,7 +62,7 @@ renames notes by `sid`, `momentSt` and origin. The legacy transfer sender-name s
 | Hitch `scene` | `rigidbodies`, `rigidbodiesDynamic`, `rigidbodiesAwake`, `renderers`, `renderersVisible`, `lights`, `shadowLights`, `particleSystems`, `particleSystemsPlaying`, `cars`, `carCopies`, `scanMs`, `sampleSt`, `ageS` | Keep: numeric scene counts and sample cost/age. |
 | Play `load`, `save` | Load `kind`, `stage`, `firstUsableS`, optional `connectS`, `worldDataS`, `firstStateS`; save `ms`, `auto`, optional `bytes` | Keep: fixed milestone labels, durations and sizes. Never the save path/name. |
 | Play `mark` | `note`, `by`, `origin`, `marksFolder` | Keep: full cleaned note (500 characters), anonymous origin index, `me`/`host`/`player`, relative session folder. |
-| Play `warn`; report `errors.json` | `warnings`, `errors`, `exceptions`, `droppedKinds`, `kinds`; warning rows `kind`, `msg`, `at`, `n` | Keep counts/severity/grouping. Remove arbitrary `msg` and `at` text, replacing nonempty values with `[removed]`. Warn lines retain the top-ten array; reports retain all groups/counts. |
+| Play `warn`; report `errors.json` | `warnings`, `errors`, `exceptions`, `droppedKinds`, `kinds`; warning rows `kind`, `msg`, `at`, `n` | Keep counts/severity/grouping. `kind` is `warning`, `error` or `exception`. `msg` keeps only an exception's type (`NullReferenceException`); every other message is `[removed]`. `at` keeps up to three code frames as `Type.Method < Caller.Method` (logging calls skipped, Harmony copies named after their method), each a compiled symbol the cleaner leaves unchanged; arguments, paths, line info and any frame that is not such a symbol are dropped (`[removed]` when none is left). Warn lines retain the top-ten array; reports retain all groups/counts. |
 | Black-box envelope/frame data | `head` (also `momentSt`, `date`, `note`, `origin`, `focus`, `complete`), `overwritten`, `cols`, `rows` | Keep: cleaned note (max 500 characters), anonymous `origin`, and `focus`, numeric frame rows and fixed/compiled column labels (full list below), captured clock and completeness. |
 | Black-box head `focus` | `crosshair`, `car`, `seat`, `held`, `dragging`, `closestPlayer`; targets `net`, `name`, `prefab`, `distance`; player `id`, `name`, `distance` | Keep numeric addresses/observations; object names pass the content allowlist, player names use aliases. |
 | Marks indexes / comparison | UTC date, session time/id, anonymous origin/source, role, full cleaned note, relative file, received flag; privacy-safe focused state | Keep. No absolute paths or identity-derived text. |
@@ -193,8 +193,8 @@ line, flushed per line. Kinds (`k`):
 - `"save"`: each save: `ms` (duration of the game's save), `auto` (bool), `bytes` if known.
 - `"mark"`: a marker: `note`, `by` (player name is NOT stored: `by` is `"me"`, `"host"` or `"player"`), `st`.
 - `"warn"`: every 60 s, the top 10 log warnings/errors of the interval by count: `[{"kind": "warning"|"error"|
-  "exception", "msg": "[removed]", "at": "[removed]" or "", "n": count}]`. Full counts since start are in the
-  report.
+  "exception", "msg": exception type or "[removed]", "at": up to three code frames ("Type.Method < Caller.Method"),
+  "[removed]" or "", "n": count}]`. Full counts since start are in the report.
 
 `gen` (cheap fields of the game's world generators, without RevaMP-only state where possible): pending terrain tiles
 around generation centres, road chunks not yet generated within the needed area, buildings (POIs) waiting for
@@ -1045,7 +1045,7 @@ or `-1` when all are unknown. Byte counters are per-frame deltas, never cumulati
 markers have zero values. Ping is available in the surrounding play log's `net.conns[].ping`.
 
 `warn.warnings` is the top-ten array. `errors.json` contains `warnings`, `errors`, `exceptions`, `droppedKinds`
-and `kinds` (the full array since process start, independent of bridge `errors reset`). Arbitrary messages and stack lines are removed rather than heuristically anonymized. Marker/report notes
+and `kinds` (the full array since process start, independent of bridge `errors reset`). Arbitrary messages are removed rather than heuristically anonymized; an exception keeps its type, and stacks keep up to three code frames that are compiled symbols (nothing else of a stack line). Marker/report notes
 receive privacy cleaning; no other free-form user text is exported. `fixes.json` is a flat
 object of public static int/long fields in every fix, including numeric tuning fields and gauges. Field discovery
 runs once at startup; the cached fields are read for five-second deltas and on report creation.

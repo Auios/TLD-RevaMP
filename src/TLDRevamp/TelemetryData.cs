@@ -396,8 +396,10 @@ namespace TLDRevamp
         {
             msg = msg ?? ""; at = at ?? "";
             if (msg.Length > 160) msg = msg.Substring(0, 160);
-            int nl = at.IndexOf('\n'); if (nl >= 0) at = at.Substring(0, nl);
-            if (at.Length > 160) at = at.Substring(0, 160);
+            // the frames Json shows (TelemetryPrivacy.LogFrames): the first few lines, the logging calls among them
+            int nl = -1; for (int i = 0; i < 8; i++) { int next = at.IndexOf('\n', nl + 1); if (next < 0) { nl = -1; break; } nl = next; }
+            if (nl >= 0) at = at.Substring(0, nl);
+            if (at.Length > 1200) at = at.Substring(0, 1200);
             string key = kind + "\n" + msg + "\n" + at;
             if (_entries.TryGetValue(key, out var e)) { e.N++; return; }
             if (_entries.Count >= _capacity) { Dropped++; return; }
@@ -421,8 +423,9 @@ namespace TLDRevamp
             for (int i = 0; i < Math.Min(top, sorted.Count); i++)
             {
                 var e = sorted[i]; if (i > 0) b.Append(',');
-                b.Append("{\"kind\":").Append(TelemetryPrivacy.Str(TelemetryPrivacy.EventKind(e.Kind))).Append(",\"msg\":").Append(TelemetryPrivacy.Str(TelemetryPrivacy.FreeText(e.Msg)))
-                 .Append(",\"at\":").Append(TelemetryPrivacy.Str(TelemetryPrivacy.FreeText(e.At))).Append(",\"n\":").Append(e.N).Append('}');
+                // kind, an exception's type and code frames only: each is a fixed word or passed CodeSymbol, written as is
+                b.Append("{\"kind\":").Append(TLDRevamp.Json.Str(TelemetryPrivacy.LogKind(e.Kind))).Append(",\"msg\":").Append(TLDRevamp.Json.Str(TelemetryPrivacy.LogMessage(e.Kind, e.Msg)))
+                 .Append(",\"at\":").Append(TLDRevamp.Json.Str(TelemetryPrivacy.LogAt(e.At))).Append(",\"n\":").Append(e.N).Append('}');
             }
             return b.Append(']').ToString();
         }

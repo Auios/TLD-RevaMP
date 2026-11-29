@@ -116,6 +116,66 @@ static class TelemetryTest
         counter.Clear(); Check("interval reset", counter.Json(10) == "[]");
         var bounded = new WarningCounter(1); bounded.Add("error", "a", ""); bounded.Add("error", "b", ""); bounded.Add("error", "a", "");
         Check("optional capacity reports overflow", bounded.Dropped == 1 && JsonDocument.Parse(bounded.Json()).RootElement[0].GetProperty("n").GetInt32() == 2);
+        LogRowTests();
+    }
+    /// Report rows keep the severity, an exception's type and up to three code frames; messages and anything personal stay out.
+    private static void LogRowTests()
+    {
+        TelemetryPrivacy.Name("Frametest Person");
+        var c = new WarningCounter();
+        // Unity's exception stack, a Harmony-patched game method in the middle
+        c.Add("exception", "NullReferenceException: Object reference not set to an instance of an object",
+            "UnityEngine.Rigidbody.set_velocity (UnityEngine.Vector3 value) (at <a1b2c3d4>:0)\n" +
+            "(wrapper dynamic-method) movecreaturescript.DMD<movecreaturescript::Move>(movecreaturescript)\n" +
+            "movecreaturescript.Update () (at <a1b2c3d4>:0)\nmainscript.Update () (at <a1b2c3d4>:0)");
+        var row = JsonDocument.Parse(c.Json()).RootElement[0];
+        Check("exception kind kept", row.GetProperty("kind").GetString() == "exception");
+        Check("exception type kept, message dropped", row.GetProperty("msg").GetString() == "NullReferenceException");
+        Check("three frames, Harmony copy named after its method", row.GetProperty("at").GetString() ==
+            "UnityEngine.Rigidbody.set_velocity < movecreaturescript.Move < movecreaturescript.Update");
+
+        // a warning through Debug.LogWarning: the logging frames skipped, Unity's Class:Method form, message removed
+        c.Clear();
+        c.Add("warning", "Setting linear velocity of a kinematic body is not supported.",
+            "UnityEngine.Debug:LogWarning (object)\nUnityEngine.Logger:Log (UnityEngine.LogType,object)\nrandomFlyer:Upd () (at C:\\" + "Users\\Frametest Person\\x.cs:12)\nrandomFlyer:Update ()");
+        row = JsonDocument.Parse(c.Json()).RootElement[0];
+        Check("warning kind kept", row.GetProperty("kind").GetString() == "warning");
+        Check("warning message still removed", row.GetProperty("msg").GetString() == TelemetryPrivacy.Removed);
+        Check("logging frames skipped, path dropped", row.GetProperty("at").GetString() == "randomFlyer.Upd < randomFlyer.Update");
+
+        // Mono's "at X.Y () [0x..] in <guid>:0" form
+        c.Clear();
+        c.Add("exception", "System.InvalidOperationException: Collection was modified; enumeration operation may not execute.",
+            "  at System.Collections.Generic.List`1+Enumerator[T].MoveNextRare () [0x00013] in <4a5b>:0\n  at TLDRevamp.Fixes.Rabbits.Tick () [0x0002a] in <9c8d>:0");
+        row = JsonDocument.Parse(c.Json()).RootElement[0];
+        Check("namespaced exception type kept", row.GetProperty("msg").GetString() == "System.InvalidOperationException");
+        Check("Mono frames kept", row.GetProperty("at").GetString() == "System.Collections.Generic.List`1+Enumerator[T].MoveNextRare < TLDRevamp.Fixes.Rabbits.Tick");
+
+        // nothing personal gets through: a frame or type with a known name, an address or a path is left out
+        c.Clear();
+        c.Add("exception", "Frametest Person: boom", "Frametest Person.Do () (at <x>:0)\n203.0.113.9.Connect ()\nC:\\" + "Users\\x\\a.Run ()");
+        string json = c.Json();
+        Check("no name, address or path in rows", !json.Contains("Frametest") && !json.Contains("203.0.113.9") && !json.Contains("Users"));
+        row = JsonDocument.Parse(json).RootElement[0];
+        Check("unsafe type and frames removed", row.GetProperty("msg").GetString() == TelemetryPrivacy.Removed && row.GetProperty("at").GetString() == TelemetryPrivacy.Removed);
+        c.Clear(); c.Add("exception", "NullReferenceException", "");
+        row = JsonDocument.Parse(c.Json()).RootElement[0];
+        Check("bare exception type, no stack", row.GetProperty("msg").GetString() == "NullReferenceException" && row.GetProperty("at").GetString() == "");
+        c.Clear(); c.Add("debug", "x", "");
+        Check("unknown kind removed", JsonDocument.Parse(c.Json()).RootElement[0].GetProperty("kind").GetString() == TelemetryPrivacy.Removed);
+
+        // what ErrorLog stores: the frames, reduced from the raw stack when logged (the game's own one-line Harmony stack, 2026-11-29)
+        string stored = TelemetryPrivacy.LogFrames("(wrapper dynamic-method) fpscontroller.DMD<fpscontroller::Update>(fpscontroller)\n");
+        Check("game's Harmony stack reduced", stored == "fpscontroller.Update");
+        c.Clear(); c.Add("exception", "IndexOutOfRangeException: Index was outside the bounds of the array.", stored);
+        Check("stored frames written as they are", JsonDocument.Parse(c.Json()).RootElement[0].GetProperty("at").GetString() == "fpscontroller.Update");
+        // the cleaner turns "::" into "[removed]": such a frame is never kept, alone or among others
+        Check("frame with a redaction left out", TelemetryPrivacy.LogFrames(TelemetryPrivacy.Clean("(wrapper dynamic-method) fpscontroller.DMD<fpscontroller::Update>(fpscontroller)")) == TelemetryPrivacy.Removed);
+        Check("redaction in stored frames left out", TelemetryPrivacy.LogAt("fpscontroller[removed]Update < mainscript.Update") == "mainscript.Update");
+        // a name that becomes known after the row was counted is checked again when written
+        c.Clear(); c.Add("exception", "NullReferenceException", "Laternamed.Thing < mainscript.Update");
+        TelemetryPrivacy.Name("Laternamed");
+        Check("late-known name in stored frames left out", JsonDocument.Parse(c.Json()).RootElement[0].GetProperty("at").GetString() == "mainscript.Update");
     }
     private static void MarkTests()
     {

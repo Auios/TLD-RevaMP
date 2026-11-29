@@ -16,7 +16,9 @@ namespace TLDRevamp.Diagnostics
         {
             if (type != LogType.Warning && type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
             string kind = type == LogType.Warning ? "warning" : type == LogType.Exception ? "exception" : "error";
-            string safeMsg = TelemetryPrivacy.Clean(msg), safeStack = TelemetryPrivacy.Clean(stack);
+            // the stack reduced to its code frames from the raw text: the cleaner would cut Harmony's "DMD<Type::Method>"
+            // (an address to it), and nothing else of a stack line is kept anyway
+            string safeMsg = TelemetryPrivacy.Clean(msg), safeStack = TelemetryPrivacy.LogFrames(stack);
             lock (Lock)
             {
                 All.Add(kind, safeMsg, safeStack); Interval.Add(kind, safeMsg, safeStack);

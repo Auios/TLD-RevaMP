@@ -88,6 +88,78 @@ namespace TLDRevamp
         }
         // Arbitrary diagnostics have no safe vocabulary. Do not guess at identities.
         internal static string FreeText(string value) => string.IsNullOrEmpty(value) ? "" : Removed;
+
+        // ---- log rows (errors.json, warn lines): the severity, an exception's type and where in the code it happened.
+        // A report of 9 600 exceptions said nothing more than "[removed]" (2026-11-29): the type and the methods are names
+        // compiled into the game and the mods, never something a player typed. Messages stay removed (they can carry item
+        // names, paths, chat), and every frame must pass CodeSymbol, else it is left out.
+        internal static string LogKind(string value) => value == "warning" || value == "error" || value == "exception" ? value : Removed;
+
+        private static readonly Regex ExceptionType = new Regex(@"^([A-Za-z_][A-Za-z0-9_.`+]*(?:Exception|Error))(?=:|\s*$)", RegexOptions.CultureInvariant);
+        /// An exception's type from Unity's "Type: message" line; anything else (warnings, errors, an odd message) as FreeText.
+        internal static string LogMessage(string kind, string msg)
+        {
+            if (kind != "exception" || string.IsNullOrEmpty(msg)) return FreeText(msg);
+            try
+            {
+                var m = ExceptionType.Match(msg);
+                return m.Success && CodeSymbol(m.Groups[1].Value) ? m.Groups[1].Value : Removed;
+            }
+            catch { return Removed; }
+        }
+
+        private static readonly Regex FrameStart = new Regex(@"^\s*(?:at\s+)?(?:\(wrapper [^)]*\)\s*)?([^\s(]+)\s*\(", RegexOptions.CultureInvariant);
+        private static readonly Regex Dmd = new Regex(@"DMD<([^>]*)>", RegexOptions.CultureInvariant);
+        public const int MaxFrames = 3;
+        /// Up to MaxFrames code frames of a Unity or Mono stack as "Type.Method < Caller.Method < ...", the logging calls
+        /// themselves skipped. "" for no stack, "[removed]" when no frame is a safe symbol.
+        internal static string LogFrames(string stack)
+        {
+            if (string.IsNullOrEmpty(stack)) return "";
+            try
+            {
+                var frames = new List<string>();
+                foreach (string line in stack.Split('\n'))
+                {
+                    var m = FrameStart.Match(line);
+                    if (!m.Success) continue;
+                    // Harmony's patched copy "DMD<Type::Method>" and Unity's "Type:Method": both as Type.Method
+                    var dmd = Dmd.Match(m.Groups[1].Value);
+                    string frame = (dmd.Success ? dmd.Groups[1].Value : m.Groups[1].Value).Replace("::", ".").Replace(':', '.');
+                    if (frame.StartsWith("UnityEngine.Debug.", StringComparison.Ordinal) || frame.StartsWith("UnityEngine.Logger.", StringComparison.Ordinal) ||
+                        frame.StartsWith("UnityEngine.DebugLogHandler.", StringComparison.Ordinal) || frame.StartsWith("UnityEngine.StackTraceUtility.", StringComparison.Ordinal) ||
+                        frame.StartsWith("BepInEx.Logging.", StringComparison.Ordinal)) continue;
+                    if (!CodeSymbol(frame)) continue;
+                    frames.Add(frame);
+                    if (frames.Count >= MaxFrames) break;
+                }
+                return frames.Count > 0 ? string.Join(FrameSeparator, frames.ToArray()) : Removed;
+            }
+            catch { return Removed; }
+        }
+        private const string FrameSeparator = " < ";
+
+        /// A row's `at` as written: a raw stack (tests, tools) through LogFrames; frames ErrorLog already reduced checked
+        /// again, each one, since a name may have become known after the row was counted.
+        internal static string LogAt(string at)
+        {
+            if (string.IsNullOrEmpty(at) || at == Removed) return at ?? "";
+            if (at.IndexOf('(') >= 0 || at.IndexOf('\n') >= 0) return LogFrames(at);
+            try
+            {
+                var kept = new List<string>();
+                foreach (string frame in at.Split(new[] { FrameSeparator }, StringSplitOptions.None)) if (CodeSymbol(frame)) kept.Add(frame);
+                return kept.Count > 0 ? string.Join(FrameSeparator, kept.ToArray()) : Removed;
+            }
+            catch { return Removed; }
+        }
+
+        /// A compiled type or method name: identifier characters, dots, generics, nested-type and lambda marks; nothing
+        /// the cleaner would touch (a known name, an address, a path) and no earlier redaction in it.
+        private static bool CodeSymbol(string value) =>
+            value.Length > 0 && value.Length <= 160 && value.IndexOf(Removed, StringComparison.Ordinal) < 0 &&
+            Regex.IsMatch(value, @"^[A-Za-z_<][A-Za-z0-9_.<>`+/\[\],-]*$", RegexOptions.CultureInvariant) &&
+            !Private.IsMatch(value) && Clean(value) == value;
         internal static string Os(string value)
         {
             var m = Regex.Match(value ?? "", @"\bWindows\s+(\d+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
