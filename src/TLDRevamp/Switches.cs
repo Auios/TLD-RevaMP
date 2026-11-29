@@ -54,6 +54,7 @@ namespace TLDRevamp
             ("TLDRevamp.Fixes.AsyncTerrain.MaxPlacePerFrame", Kind.OptIn, "Other values tune max place per frame for AsyncTerrain."),
             ("TLDRevamp.Fixes.AsyncTerrain.Verify", Kind.OptIn, "true: runs the AsyncTerrain verification/comparison path in addition to normal work."),
             ("TLDRevamp.Fixes.BinocularLensCamera.Enabled", Kind.Config, "false: bypasses the BinocularLensCamera fix/control."),
+            ("TLDRevamp.Fixes.BlankPlates.Enabled", Kind.Test, "false: a plate saved before it had a number is saved and loaded empty, blank for good (before 2026-11-29)."),
             ("TLDRevamp.Fixes.ChunksNeededInPlace.Enabled", Kind.Config, "false: needed-chunk lists are rebuilt/sorted through the original allocating path."),
             ("TLDRevamp.Fixes.DetachUnattached.Enabled", Kind.Test, "false: a rigid mount taken off that was never put on throws (a mount mod's food is never used up; before 2026-11-29)."),
             ("TLDRevamp.Fixes.DetailedTerrain.DistanceM", Kind.Config, "0 uses the game's roughly 300 m detailed terrain reach; other values set its radius in metres."),
