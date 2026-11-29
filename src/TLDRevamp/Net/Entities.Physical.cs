@@ -23,6 +23,22 @@ namespace TLDRevamp.Net
         internal static float ServoGain = 10f, SpinGain = 10f, ServoRampS = 0.4f;
         internal static float FreeMinS = 0.4f, FreeMaxS = 1.5f, CrashS = 0.3f;
         internal static float ServoMaxAccel = 30f;       // m/s² of correction beyond the path's own motion (~3 g)
+        /// The path's own motion is what the owner's states say, not the shown pose's change per step: that also carries a
+        /// correction blending out (a 5 m one at 40 m/s in its first step) and display clock steps. Handed to the servo as
+        /// velocity, a copy beside our car went from rest to tens of m/s in one physics step, a real body with a car's mass:
+        /// a bump that threw the car it touched (and its cargo) into the air. The path's speed is held to the owner's sent
+        /// speeds plus ServoPathSlackMps, its turn to ServoMaxSpin, the turn back to the owner's heading to ServoMaxSpinCorr;
+        /// the position error is still made good by ServoMaxAccel. A/B: ServoPathBound false = before.
+        internal static bool ServoPathBound = true;
+        internal static float ServoPathSlackMps = 5f, ServoMaxSpin = 6f, ServoMaxSpinCorr = 3f;
+        internal static long ServoPathClamped, ServoSpinClamped;
+        /// A physical copy comes out of an overlap with a car simulated here at most this fast (Rigidbody.maxDepenetrationVelocity,
+        /// the game's default 10 m/s): a rest snap, a teleport or the servo leaning on the car it touched put the copy
+        /// inside it, and both popped apart at 10 m/s. The smaller of the two bodies' limits applies to the pair.
+        /// 0 = the body's own (before).
+        internal static float CopyDepenetrationMps = 1.5f;
+        internal static long RestSnapsDeferred;
+        private static readonly Dictionary<Rigidbody, float> _copyDepen = new Dictionary<Rigidbody, float>();
         internal static float GhostMaxS = 2.0f;          // longest a copy passes through the car it hit while it returns
         internal static bool GhostOnReturn;              // off (v0.57.63): the user saw the T-bone rammer phase into the hit car
                                                        // and both get slingshotted when collisions came back while overlapping
@@ -33,6 +49,8 @@ namespace TLDRevamp.Net
         internal static long PhysicalEnters, PhysicalExits, FreeWindows;
         internal static string LastFree = "";
         private static readonly Dictionary<carscript, Entities.Ent> PhysicalCars = new Dictionary<carscript, Entities.Ent>();
+        /// Cars simulated here that aren't ours: physical copies and cars taken for a crash (Entities.LaunchGuard).
+        internal static Dictionary<carscript, Entities.Ent>.ValueCollection SimulatedCopies => PhysicalCars.Values;
 
         /// The copy our player sits in: no interpolation, like every body in the game (mainscript.RBI() is
         /// None). Interpolated, it is drawn up to a physics step behind its colliders — the camera rides the drawn car,
@@ -194,8 +212,11 @@ namespace TLDRevamp.Net
                         if (j.connectedBody == rb) { e.JointBodies.Add(b); break; }
             rb.isKinematic = false;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
-            rb.velocity = e.LastVel; rb.angularVelocity = Vector3.zero;
-            foreach (var b in e.JointBodies) { b.isKinematic = false; b.velocity = e.LastVel; }
+            var v0 = Entities.PhysicsSaneVel(e);
+            rb.velocity = v0; rb.angularVelocity = Vector3.zero;
+            foreach (var b in e.JointBodies) { b.isKinematic = false; b.velocity = v0; }
+            GentleDepen(rb, true);
+            foreach (var b in e.JointBodies) GentleDepen(b, true);
             e.HasServoPrev = false; e.FreeUntil = -10f; e.FreeFrom = -10f;
             PhysicalCars[e.Root.car] = e;
             if (e.Root.GetComponent<CopyContact>() == null) e.Root.gameObject.AddComponent<CopyContact>().E = e;
@@ -213,9 +234,39 @@ namespace TLDRevamp.Net
             if (e.Ip.CorrCm > 200) SessionLog.Event("proxy-correction", e.NetId, epoch: e.Epoch, value: e.Ip.CorrCm / 100f, result: "servo release blend", sample: true);
             rb.interpolation = e.PhysInterp;
             rb.isKinematic = true;
-            foreach (var b in e.JointBodies) if (b != null) b.isKinematic = true;
+            GentleDepen(rb, false);
+            foreach (var b in e.JointBodies) if (b != null) { b.isKinematic = true; GentleDepen(b, false); }
             e.JointBodies.Clear();
             PhysicalExits++;
+        }
+
+        /// A physical copy's body: overlaps resolved gently (CopyDepenetrationMps) while it is one, its own value after.
+        internal static void GentleDepen(Rigidbody b, bool on)
+        {
+            if (b == null) return;
+            if (on)
+            {
+                if (CopyDepenetrationMps <= 0f || _copyDepen.ContainsKey(b)) return;
+                if (_copyDepen.Count >= 64) PruneCopyDepen();   // bodies streamed out while gentle
+                _copyDepen[b] = b.maxDepenetrationVelocity;
+                if (b.maxDepenetrationVelocity > CopyDepenetrationMps) b.maxDepenetrationVelocity = CopyDepenetrationMps;
+            }
+            else if (_copyDepen.TryGetValue(b, out float was)) { b.maxDepenetrationVelocity = was; _copyDepen.Remove(b); }
+        }
+
+        private static readonly List<Rigidbody> _depenGone = new List<Rigidbody>();
+        private static void PruneCopyDepen()
+        {
+            _depenGone.Clear();
+            foreach (var k in _copyDepen.Keys) if (k == null) _depenGone.Add(k);
+            foreach (var k in _depenGone) _copyDepen.Remove(k);
+        }
+        /// Session end: every body still held gentle gets its own value back.
+        internal static void ResetCopyDepen()
+        {
+            _depenGone.Clear(); _depenGone.AddRange(_copyDepen.Keys);
+            foreach (var b in _depenGone) GentleDepen(b, false);
+            _copyDepen.Clear();
         }
 
         /// Undo physical mode without the blend (ownership flips: SetProxy handles the bodies).
@@ -226,7 +277,8 @@ namespace TLDRevamp.Net
             e.Physical = false;
             if (e.Root != null && e.Root.car != null) PhysicalCars.Remove(e.Root.car);
             var rb = e.Root != null ? e.Root.GetComponent<Rigidbody>() : null;
-            if (rb != null) rb.interpolation = e.PhysInterp;
+            if (rb != null) { rb.interpolation = e.PhysInterp; GentleDepen(rb, false); }
+            foreach (var b in e.JointBodies) GentleDepen(b, false);
             e.JointBodies.Clear();
         }
 
@@ -253,6 +305,12 @@ namespace TLDRevamp.Net
                 if (!float.IsNaN(ax.x)) wT = ax * (a * Mathf.Deg2Rad / dt);
             }
             e.ServoPrevPos = pos; e.ServoPrevRot = rot; e.HasServoPrev = true;
+            if (ServoPathBound)
+            {
+                float cap = e.Ip.SentSpeedNear() + ServoPathSlackMps;
+                if (vT.sqrMagnitude > cap * cap) { vT = vT.normalized * cap; ServoPathClamped++; }
+                if (wT.sqrMagnitude > ServoMaxSpin * ServoMaxSpin) { wT = wT.normalized * ServoMaxSpin; ServoSpinClamped++; }
+            }
             float t = Time.time;
             e.TelemetryServoCorrection = 0;
             float w = t < e.FreeUntil ? 0f : t < e.FreeUntil + ServoRampS ? (t - e.FreeUntil) / ServoRampS : 1f;
@@ -268,6 +326,12 @@ namespace TLDRevamp.Net
                 if ((target - rb.position).sqrMagnitude > RestSnapM * RestSnapM || Quaternion.Angle(rot, rb.rotation) > 5f)
                 {
                     if (e.RestOffSince < 0f) e.RestOffSince = t;
+                    else if (t - e.RestOffSince > RestSnapS && Entities.PhysicsSnapBlocked(e, target, rot))
+                    {
+                        // its owner's resting pose is inside a body simulated here (the car it bumped rests elsewhere on the
+                        // owner's machine): put there, the two popped apart. It stays steered, and tries again later.
+                        RestSnapsDeferred++; e.RestOffSince = t;
+                    }
                     else if (t - e.RestOffSince > RestSnapS)
                     {
                         RestSnaps++;
@@ -286,7 +350,9 @@ namespace TLDRevamp.Net
             if (e.TelemetryServoCorrection > 2) SessionLog.Event("proxy-correction", e.NetId, epoch: e.Epoch, value: e.TelemetryServoCorrection, result: "physics servo", sample: true);
             (rot * Quaternion.Inverse(rb.rotation)).ToAngleAxis(out float ea, out var eax);
             if (ea > 180f) ea -= 360f;
-            var wServo = wT + (float.IsNaN(eax.x) ? Vector3.zero : eax * (ea * Mathf.Deg2Rad * SpinGain));
+            var wCorr = float.IsNaN(eax.x) ? Vector3.zero : eax * (ea * Mathf.Deg2Rad * SpinGain);
+            if (ServoPathBound && wCorr.sqrMagnitude > ServoMaxSpinCorr * ServoMaxSpinCorr) { wCorr = wCorr.normalized * ServoMaxSpinCorr; ServoSpinClamped++; }
+            var wServo = wT + wCorr;
             var dv = Vector3.ClampMagnitude(vServo - rb.velocity, ServoMaxAccel * dt + (vT - rb.velocity).magnitude);   // follow the path's own motion; the correction on top is bounded
             rb.velocity = Vector3.Lerp(rb.velocity, rb.velocity + dv, w);
             rb.angularVelocity = Vector3.Lerp(rb.angularVelocity, wServo, w);
@@ -482,10 +548,11 @@ namespace TLDRevamp.Net
                 if (rb.interpolation != wantI) rb.interpolation = wantI;
                 // a teleport (the curve restarted) or anything a kinematic body cannot cover in a step without sweeping
                 // through the world (> 50 m = 2,500 m/s): put it there, don't drive it there
-                bool snap = e.Ip.TakeSnap();
-                if (snap || (up - rb.position).sqrMagnitude > 2500f)
+                bool snap = e.Ip.TakeSnap(), far = (up - rb.position).sqrMagnitude > 2500f;
+                if (snap || far || SweepTooFast(e, up - rb.position, dt))
                 {
-                    if (!snap && EntityPhysics.CopySweeps++ < 20)
+                    if (!snap && !far) CopySweepsPlaced++;
+                    else if (!snap && EntityPhysics.CopySweeps++ < 20)
                         Plugin.Log.LogWarning($"copy sweep stopped: {e.Root.name} {(up - rb.position).magnitude:F0} m in one step (body {rb.position}, target {up}, parent {(e.Root.transform.parent != null ? e.Root.transform.parent.name : "none")})");
                     EntityPhysics.CopyTeleports++;
                     TelemetryProxySnap(e, up, rb.position);
@@ -530,7 +597,7 @@ namespace TLDRevamp.Net
         {
             int phys = 0; foreach (var e in ByNet.Values) if (e.Physical) phys++;
             return "{\"enabled\":" + ("true") + ",\"contactRelay\":" + (EntityPhysics.ContactRelayOn ? "true" : "false") + ",\"physicalNow\":" + phys +
-                   ",\"distFreezeSkipped\":" + EntityProxyPresentation.DistFreezeSkipped + ",\"copySweeps\":" + EntityPhysics.CopySweeps + ",\"copyTeleports\":" + EntityPhysics.CopyTeleports + ",\"ipSnaps\":" + PoseInterpolator.Snaps + ",\"ipIdleRestarts\":" + PoseInterpolator.IdleRestarts + ",\"ipBigCorrSnaps\":" + PoseInterpolator.BigCorrSnaps + ",\"ipVelClamped\":" + PoseInterpolator.VelClamped + ",\"copyRebaseSeats\":" + EntityPhysics.CopyRebaseSeats + ",\"partCollidersOff\":" + EntityPhysics.PartCollidersOff + ",\"partCollidersOn\":" + EntityPhysics.PartCollidersOn + ",\"ghosted\":" + EntityPhysics.Ghosted + ",\"unghosted\":" + EntityPhysics.Unghosted + ",\"enters\":" + EntityPhysics.PhysicalEnters + ",\"exits\":" + EntityPhysics.PhysicalExits + ",\"freeWindows\":" + EntityPhysics.FreeWindows + ",\"restSnaps\":" + EntityPhysics.RestSnaps + ",\"lastFree\":" + Json.Str(EntityPhysics.LastFree) + "}";
+                   ",\"distFreezeSkipped\":" + EntityProxyPresentation.DistFreezeSkipped + ",\"copySweeps\":" + EntityPhysics.CopySweeps + ",\"copyTeleports\":" + EntityPhysics.CopyTeleports + ",\"ipSnaps\":" + PoseInterpolator.Snaps + ",\"ipIdleRestarts\":" + PoseInterpolator.IdleRestarts + ",\"ipBigCorrSnaps\":" + PoseInterpolator.BigCorrSnaps + ",\"ipVelClamped\":" + PoseInterpolator.VelClamped + ",\"copyRebaseSeats\":" + EntityPhysics.CopyRebaseSeats + ",\"partCollidersOff\":" + EntityPhysics.PartCollidersOff + ",\"partCollidersOn\":" + EntityPhysics.PartCollidersOn + ",\"ghosted\":" + EntityPhysics.Ghosted + ",\"unghosted\":" + EntityPhysics.Unghosted + ",\"enters\":" + EntityPhysics.PhysicalEnters + ",\"exits\":" + EntityPhysics.PhysicalExits + ",\"freeWindows\":" + EntityPhysics.FreeWindows + ",\"restSnaps\":" + EntityPhysics.RestSnaps + ",\"lastFree\":" + Json.Str(EntityPhysics.LastFree) + ",\"launchGuard\":" + LaunchStatus() + "}";
         }
     }
 }

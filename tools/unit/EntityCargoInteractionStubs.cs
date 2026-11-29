@@ -67,6 +67,7 @@ namespace TLDRevamp.Net
         internal static long LetGoInCarClaimed;
         private static bool CargoBody(Ent e) => e.Root.P != null || EntityRagdolls.Limbs(e) != null && EntityRagdolls.Limp(e);
         private static carscript OverlappedCar(Ent e) => null;
+        internal static bool CargoKeptInCar(Ent e) => false;   // no copy simulated here in these fixtures
         private static Ent CarEnt(carscript car) => ByNet.Values.FirstOrDefault(e => e.Root?.car == car);
     }
 }

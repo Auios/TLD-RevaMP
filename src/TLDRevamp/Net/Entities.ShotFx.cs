@@ -45,6 +45,7 @@ namespace TLDRevamp.Net
             {
                 __state = GunFalseShot(__instance);
                 _fxGun = __instance; _fxHoles.Clear();
+                if (Entities.InSession) Entities.LaunchShot();   // what it hits is the shot's (Entities.LaunchGuard)
                 PlayerCombat.LastN = 0; PlayerCombat.LastPlayerHit = -1;
             }
 

@@ -380,6 +380,29 @@ Proof, not claims: simulated 150–200 ms lag + jitter + loss on every test, a d
 with the server's records, scripted scenarios (collision, hand-over, disconnect mid-drive) on two instances, then real
 players.
 
+### Launches from one physics step (2026-11-29)
+Playtest: "the net code sometimes just bricks": a friend's car bumps yours and one physics step throws the whole car and
+its cargo into the air. From the code, the steps that can do it, and what each now does (`Net/Entities.LaunchGuard.cs`):
+- A physical copy's loose cargo stayed kinematic copies at their owner's pose: bumped, the car was pushed into its own
+  unmovable cargo and squeezed out, mostly upward. The same for a car taken over for a crash until its cargo was
+  claimed. That cargo now has no collisions while its car is simulated here, and a claim with the car puts it where it
+  lies in that car (`CopyCargoGhost`).
+- The physical-copy servo took the shown pose's change per step (corrections blending out, clock steps) as the path's
+  velocity: a car's mass beside ours set to tens of m/s in one step. The path's speed is now the owner's sent speed plus
+  5 m/s, its turn 6 rad/s (`ServoPathBound`).
+- A rest snap put the copy inside the car it had bumped (it waits now while that would overlap a body simulated here),
+  and a physical copy comes out of any overlap at 1.5 m/s instead of the game's 10 (`CopyDepenetrationMps`).
+- A kinematic copy driven faster than its owner's speeds allow is put there instead of sweeping through what is in its
+  way with infinite mass (`CopySweepBound`); bodies handed over start at the owner's last velocity within the game's
+  speed cap.
+- What is left: in a session, a car simulated here (or a loose thing in or on a car) may not gain more speed in one step
+  than the cars near it could give it: at least 10 m/s, and only beyond the fastest of them (by their own simulation or
+  their owner's report) plus 4 m/s; a loose thing twice that. The rest of that step is taken back. Explosions and
+  gunshots are left alone, a real crash keeps its speeds and so its parts lost (`LaunchGuardOn`, `mp physical` → `launchGuard`, event
+  `launch-held`).
+Not yet measured in a two-machine run: `tools/crashtest.py` (its "nobody flung" verdict) and a bump into a parked car
+with cargo are the checks to make.
+
 ### Remote car display, measured (v0.41.0, `tools/vehlab.py`)
 Real car driven at 90 km/h, its pose streamed 20×/s through a real Steam socket pair under simulated conditions; a
 ghost moved only by what arrives (`Net/PoseInterpolator`: adaptive delay from measured jitter, Hermite with velocities,

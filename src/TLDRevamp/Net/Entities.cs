@@ -97,6 +97,7 @@ namespace TLDRevamp.Net
             public readonly List<Rigidbody> HitchBodies = new List<Rigidbody>();
             public float OwnerAt = -100f;     // realtime of the last owner change / cargo claim try (Entities.Cargo)
             public bool CargoGhost; public int CargoGhostTick;   // in our car's zone, not ours yet: no collisions here (Entities.Cargo)
+            public Ent GhostCar; public Vector3 GhostLocal; public Quaternion GhostLocalRot;   // ghosted as cargo of a copy simulated here: where in it (Entities.LaunchGuard)
             public float LetGoAt = -100f;     // realtime its owner's states went from held to not: a car here may take it at once (Entities.Cargo)
             public readonly List<Rigidbody> MadeKinematic = new List<Rigidbody>();
             public Rag Rag;   // a body of limbs (Entities.Ragdoll)
@@ -226,6 +227,7 @@ namespace TLDRevamp.Net
             EntityPhysics.ResetFreedJoints();
             EntityLocks.ResetGentleBodies();
             EntityPhysics.ResetCrashHolds(); DevHooks.CrashReset?.Invoke(); EntityAttachments.ResetCarriedOff();
+            EntityPhysics.ResetCopyDepen(); LaunchGuardReset();
         }
 
         public static void Reset(bool wasHost = true)
@@ -1572,16 +1574,19 @@ namespace TLDRevamp.Net
                 // keepMotion (a crash taken over mid-contact, EntityPhysics.CrashAuthority): the bodies are already moving with
                 // the crash — the copy was physical — so nothing is reset, and the game's crash detector judges it
                 var root = e.Root.GetComponent<Rigidbody>();
-                var crashVel = root != null ? root.velocity : e.LastVel;
+                // the owner's last word on its speed, within what the game lets the object have (SaneVel): every body of
+                // the group gets it, so one wild state would throw the whole car and its parts at once
+                var lastVel = SaneVel(e);
+                var crashVel = root != null ? root.velocity : lastVel;
                 foreach (var rb in e.MadeKinematic)
                     if (rb != null)
                     {
                         bool wasDyn = !rb.isKinematic;
                         rb.isKinematic = false;
-                        if (!keepMotion) rb.velocity = e.LastVel;
+                        if (!keepMotion) rb.velocity = lastVel;
                         else if (!wasDyn) rb.velocity = crashVel;   // bodies the physical copy kept kinematic move with it
                     }
-                if (root != null && !root.isKinematic && !keepMotion) root.velocity = e.LastVel;
+                if (root != null && !root.isKinematic && !keepMotion) root.velocity = lastVel;
                 // a ragdoll's limbs as the game has them (ragdollactivatescript.SetRagdol: kinematic unless limp). The copy was
                 // made before the creature's Start set them kinematic, so they were "dynamic" in MadeKinematic: handed to this
                 // machine alive, its limbs fell under their own physics and lay where the hand-off was while it ran on —
@@ -1604,13 +1609,13 @@ namespace TLDRevamp.Net
                     if (it == null || PartApart(e, i) || it.RB == null || !it.RB.isKinematic || it.buried) continue;
                     if (ips != null && (it.transform.position - plp).sqrMagnitude > ips.itemUnFreezeDist * ips.itemUnFreezeDist) continue;
                     it.DistUnFreezeRB();
-                    if (!it.RB.isKinematic) { GameFrozenReleased++; if (!keepMotion) it.RB.velocity = e.LastVel; }
+                    if (!it.RB.isKinematic) { GameFrozenReleased++; if (!keepMotion) it.RB.velocity = lastVel; }
                 }
                 var carS = e.Root.car;
                 if (carS != null && !keepMotion)
                 {
-                    float kmh = Vector3.Project(e.LastVel, carS.transform.forward).magnitude * 3.6f;
-                    carS.speed = kmh; carS.lspeed = kmh; carS.LV = e.LastVel;
+                    float kmh = Vector3.Project(lastVel, carS.transform.forward).magnitude * 3.6f;
+                    carS.speed = kmh; carS.lspeed = kmh; carS.LV = lastVel;
                     DamageGraceUntil[carS] = Time.time + 0.5f;   // wheels spinning up from the copy's rest
                 }
                 e.MadeKinematic.Clear();

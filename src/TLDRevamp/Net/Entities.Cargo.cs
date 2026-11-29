@@ -100,6 +100,7 @@ namespace TLDRevamp.Net
         internal static void PlaceAtNewest(Entities.Ent e)
         {
             if (e.Root == null || e.Ip == null || e.PoseLocked || e.Stored || e.CarriedBy != 0 || Entities.CargoLimbs(e) != null) return;
+            if (Entities.CargoKeptInCar(e)) return;   // cargo of a car simulated here: where it lies in that car, not where its owner last had it
             if (!e.Ip.Newest(Time.realtimeSinceStartupAsDouble, out var gp, out var rot, out var vel)) return;
             var t = e.Root.transform;
             t.SetPositionAndRotation(mainscript.UnityPosFromGlobal(gp), rot);
@@ -297,8 +298,9 @@ namespace TLDRevamp.Net
         {
             _cargoTick++;
             if (_localCars.Count > 0) CargoNearScan(dt);
+            CopyCargoScan();   // and the cargo of copies simulated here (Entities.LaunchGuard)
             foreach (var e in Placed())   // out of every zone (or ours, or the rule off): collisions back
-                if (e.CargoGhost && (e.CargoGhostTick != _cargoTick || !e.Proxy)) { e.CargoGhost = false; ShowCarriedCollisions(e); }
+                if (e.CargoGhost && (e.CargoGhostTick != _cargoTick || !e.Proxy)) { e.CargoGhost = false; e.GhostCar = null; ShowCarriedCollisions(e); }
         }
 
         private static void CargoNearScan(float dt)
@@ -574,7 +576,7 @@ namespace TLDRevamp.Net
             foreach (var e in LookupSet()) if (EntityCargoInteraction.ContentsCandidate(e)) _contentsScratch.Add(e);   // ClaimCargo changes owners: not while iterating
             foreach (var e in _contentsScratch)
             {
-                if (!EntityCargoInteraction.InCar(car, e, out bool stored) || !EntityCargoInteraction.ClaimCargo(e, released: now, reason: ClaimReason.Contents)) continue;
+                if ((!EntityCargoInteraction.InCar(car, e, out bool stored) && !GhostIn(e, car)) || !EntityCargoInteraction.ClaimCargo(e, released: now, reason: ClaimReason.Contents)) continue;
                 n++; ContentsClaimed++; if (stored) ContentsStored++;
                 if (ContentsClaimed <= 20) { var cb = CarLocalBounds(car); Plugin.Log.LogInfo($"car contents: {e.Root.name} net {e.NetId} (owner {e.OwnerId}{(stored ? ", stored" : "")}) claimed with {car.name}, {Vector3.Distance(e.Root.transform.position, car.transform.position):F1} m from its centre, its box {cb.size.x:F1} x {cb.size.y:F1} x {cb.size.z:F1} m"); }
             }

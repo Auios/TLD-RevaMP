@@ -55,6 +55,8 @@ namespace TLDRevamp.Net
         internal static uint PhysicsFootingNet => _telemetryFooting;
         internal static bool TryPhysicsStand(uint net, out Ent entity) => ByNet.TryGetValue(net, out entity);
         internal static void PhysicsContacts(uint net, Collision collision) { EntityCargoInteraction.CargoContact(net, collision); EntityRabbits.RabbitContact(net, collision); EntityCargoInteraction.ItemContact(net, collision); }
+        internal static Vector3 PhysicsSaneVel(Ent entity) => SaneVel(entity);
+        internal static bool PhysicsSnapBlocked(Ent entity, Vector3 target, Quaternion rot) => SnapIntoSimulated(entity, target, rot);
         // End physics boundary.
         // Copy presentation boundary. Role transitions, indexes and map walks stay in the kernel.
         internal static bool IsPresentationCopy(Component item) => IsProxy(item);

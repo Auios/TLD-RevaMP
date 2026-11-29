@@ -148,6 +148,34 @@ EntityPhysics.CrashCopyCheck = EntityPhysics.CopyJointsFree = true;
                 EntityPhysics.Servo(e, rb, .02f); PhysicsRow("servo:" + sinceFree, rb.position.x + ":" + rb.velocity.x + ":" + e.HasServoPrev + ":" + e.TelemetryServoCorrection);
                 e.Ip.Snap = true; EntityPhysics.Servo(e, rb, .02f); PhysicsRow("servo-snap:" + sinceFree, rb.position.x + ":" + rb.velocity.x + ":" + e.HasServoPrev + ":" + EntityPhysics.CopyTeleports);
             }
+            // A shown pose that jumps 3 m in a step (a correction blending out, a clock step) is no 150 m/s path: the servo
+            // follows the owner's sent speed (ServoPathBound), so a physical copy beside our car isn't set to a launch speed.
+            foreach (bool bound in new[] { true, false })
+            {
+                var e = PhysicsSetup(); var rb = e.Root.RB; e.Ip.SentSpeed = 2f; EntityPhysics.ServoPathBound = bound;
+                EntityPhysics.Servo(e, rb, .02f);   // the path starts here
+                e.Ip.Value.Pos = new Vector3d(3, 0, 0); EntityPhysics.Servo(e, rb, .02f);
+                Check(bound ? rb.velocity.magnitude < 8f && EntityPhysics.ServoPathClamped == 1 : rb.velocity.magnitude > 100f,
+                      (bound ? "bounded" : "before") + ": a 3 m jump of the shown pose set the copy to " + rb.velocity.magnitude.ToString("F1") + " m/s");
+            }
+            EntityPhysics.ServoPathBound = true;
+            // Its owner's resting pose inside a body simulated here: not put there (the two popped apart); steered, tried later.
+            {
+                var e = PhysicsSetup(); var rb = e.Root.RB; e.LastVel = Vector3.zero; rb.velocity = Vector3.zero; e.Ip.Value.Pos = new Vector3d(1, 0, 0);
+                EntityPhysics.Servo(e, rb, .02f); EntityPhysics.Servo(e, rb, .02f);   // at rest, 1 m off its owner's pose: the wait starts
+                PhysicsFixture.SnapBlocked = true; Time.time = 11.6f; EntityPhysics.Servo(e, rb, .02f);
+                Check(EntityPhysics.RestSnapsDeferred == 1 && EntityPhysics.RestSnaps == 0 && rb.position.x == 0f, "a rest snap into a body simulated here waits");
+                PhysicsFixture.SnapBlocked = false; Time.time = 13.2f; EntityPhysics.Servo(e, rb, .02f);
+                Check(EntityPhysics.RestSnaps == 1 && rb.position.x == 1f, "clear again, the copy is put on its owner's resting pose");
+            }
+            // A physical copy comes out of an overlap gently; its own value is back when it is a display copy again.
+            {
+                var e = PhysicsSetup(); var rb = e.Root.RB; rb.isKinematic = true; rb.maxDepenetrationVelocity = 10f;
+                EntityPhysics.EnterPhysical(e, rb); float during = rb.maxDepenetrationVelocity;
+                EntityPhysics.ExitPhysical(e, rb); float after = rb.maxDepenetrationVelocity;
+                EntityPhysics.EnterPhysical(e, rb); EntityPhysics.DropPhysical(e);
+                Check(during == EntityPhysics.CopyDepenetrationMps && after == 10f && rb.maxDepenetrationVelocity == 10f, "physical copy depenetration gentle while physical, restored on exit and drop");
+            }
             for (int scenario = 0; scenario < 7; scenario++)
             {
                 var e = PhysicsSetup(); var pl = new fpscontroller { RB = new Rigidbody() }; mainscript.s = new mainscript { player = pl };
@@ -212,7 +240,7 @@ EntityPhysics.CrashCopyCheck = EntityPhysics.CopyJointsFree = true;
         EntityPhysics.CrashApartCheckS = .25f;
         Check(BridgeReflect.Set("EntityPhysics.LodPartsOffKept", "12") == "12" && EntityPhysics.LodPartsOffKept == 12, "physics owner path writes a field without a owner call");
         Check(!ReferenceEquals(Field(owner, "W"), Field(typeof(Entities), "W")), "physics owns its writer");
-        string[] allowed = { "Ent", "InSession", "ContactImpulse", "CrashClaim", "CrashRelease", "PhysicsRoot", "PhysicsNetOf", "PhysicsTrailer", "PhysicsWheels", "PhysicsPartCameOff", "PhysicsLimbs", "PhysicsIsProxy", "PhysicsSnap", "SetCrashProxy", "SendPhysicsRequest", "TryPhysicsContact", "ResolvePhysics", "PhysicsFootingNet", "TryPhysicsStand", "PhysicsContacts" };
+        string[] allowed = { "Ent", "InSession", "ContactImpulse", "CrashClaim", "CrashRelease", "PhysicsRoot", "PhysicsNetOf", "PhysicsTrailer", "PhysicsWheels", "PhysicsPartCameOff", "PhysicsLimbs", "PhysicsIsProxy", "PhysicsSnap", "SetCrashProxy", "SendPhysicsRequest", "TryPhysicsContact", "ResolvePhysics", "PhysicsFootingNet", "TryPhysicsStand", "PhysicsContacts", "PhysicsSaneVel", "PhysicsSnapBlocked" };
         foreach (string part in new[] { "Contact", "CopyJoints", "CrashAuthority", "Footing", "Physical" })
         {
             string source = File.ReadAllText("src/TLDRevamp/Net/Entities." + part + ".cs");

@@ -237,6 +237,7 @@ namespace TLDRevamp
             go.AddComponent<Runner>().useGUILayout = false; // overlay uses no GUILayout: skip IMGUI's layout pass
             go.AddComponent<ModGuiRunner>();   // the Loader mods' OnGUI and Config() with it: they use GUILayout
             go.AddComponent<Net.HandItemRender>();
+            go.AddComponent<Net.LaunchGuardRunner>();   // after every physics script's FixedUpdate, and right after the step
             go.AddComponent<VR.Native.VrNativeRunner>();   // native VR: the hand laser after the game's own frame
             ModHost.Retarget = Config.Bind("Mods", "RetargetLoaderMods", true,
                 "Point TLD Loader mods' public-game names at the beta's live fields and small method adapters, including integer-sign changes (idInSave). The bridge's mods aliases lists the mappings. Off: load mods unchanged.").Value;

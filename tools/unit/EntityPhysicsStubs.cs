@@ -33,6 +33,7 @@ public partial class PoseInterpolator
     public bool TakeSnap() { bool snap = Snap; Snap = false; return snap; }
     public void Absorb(Vector3d p, Quaternion q) { LastPos = p; LastRot = q; }
     public double NewestAgeS(double now) => now;
+    public float SentSpeed = 1e6f; public float SentSpeedNear() => SentSpeed;
 }
 public partial class mainscript { public static RigidbodyInterpolation RBI() => RigidbodyInterpolation.None; }
 namespace TLDRevamp.Net
@@ -78,6 +79,9 @@ namespace TLDRevamp.Net
         internal static void SetCrashProxy(Entities.Ent e, bool proxy, bool keepMotion) { Events.Add("proxy:" + proxy + ":" + keepMotion); e.Proxy = proxy; }
         internal static void SendPhysicsRequest(NetWriter writer, bool reliable) { Events.Add("send:" + reliable + ":" + Convert.ToHexString(writer.Buf.AsSpan(0, writer.Len))); DuringSend?.Invoke(writer); }
         internal static void PhysicsSnap(Entities.Ent e, Vector3 target, Vector3 from) => Events.Add("snap:" + e.NetId);
+        internal static bool SnapBlocked;
+        internal static bool PhysicsSnapBlocked(Entities.Ent e, Vector3 target, Quaternion rot) => SnapBlocked;
+        internal static Vector3 PhysicsSaneVel(Entities.Ent e) => e.LastVel;
         internal static void EvalShown(Entities.Ent e, double now, float dt, out Vector3d pos, out Quaternion rot) { pos = e.Ip.Value.Pos; rot = e.Ip.Value.Rot; }
         internal static int PingMs() => 0;
         internal static void Event(string kind, uint net = 0, uint epoch = 0, string result = null, float value = 0, float dx = 0, float dy = 0, int count = 0, bool sample = false) => Events.Add("event:" + kind + ":" + result);
@@ -97,6 +101,8 @@ namespace TLDRevamp.Net
         private static bool NetOf(Transform root, out uint net, out bool proxy) { var e = PlacedOfTransform(root); net = e?.NetId ?? 0; proxy = e?.Proxy ?? false; return e != null; }
         private static bool CameOff(Ent e, int item) => e.Split?.Contains(item) ?? false;
         private static void TelemetryProxySnap(Ent e, Vector3 target, Vector3 from) { }
+        private static Vector3 SaneVel(Ent e) => e.LastVel;
+        private static bool SnapIntoSimulated(Ent e, Vector3 target, Quaternion rot) => false;
         internal static void SetProxy(Ent e, bool proxy, bool keepMotion) { e.Proxy = proxy; }
     }
 }

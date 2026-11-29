@@ -45,6 +45,7 @@ namespace TLDRevamp.Net
         static int MarkersStaleCalls;
         static void MarkersStale() => MarkersStaleCalls++;   // the real one only flags a later prune (Entities.Placed)
         internal static bool TryGetEntity(uint net, out Ent e) => ByNet.TryGetValue(net, out e);
+        static Vector3 SaneVel(Ent e) => e.LastVel;   // the real one caps it at the game's speed limit (Entities.LaunchGuard)
         internal static bool LooseCarriedRelease(uint previous, uint car, bool held, bool stored) => EntityProxyPresentation.LooseRelease(previous, car, held, stored);
         internal static bool ClaimReleasedCarried(Ent e) => EntityCargoInteraction.ClaimCargo(e, released: true, reason: ClaimReason.CargoRelease);
         internal static bool TryLockedHandWorld(Ent e, out Vector3d pos, out Quaternion rot) => LockedWorld(e, out pos, out rot);

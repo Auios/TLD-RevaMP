@@ -150,7 +150,7 @@ static partial class EntitySplitTest
         string kernel = File.ReadAllText("src/TLDRevamp/Net/Entities.cs").Replace("\r\n", "\n");
         Check(kernel.Contains("e.MadeKinematic.Clear();\n                ApplyProxyBodies(e);\n                e.Ip = new PoseInterpolator();"), "copy body setup stays in the original transition slot");
         Check(kernel.IndexOf("ProxyWheelOwner.Remove(w); ProxyWheelIndex.Remove(w);") < kernel.IndexOf("BindProxyEngine(e);"), "promotion removes wheel bindings before engine rebinding");
-        Check(kernel.Contains("DamageGraceUntil[carS] = Time.time + 0.5f;") && kernel.Contains("if (!keepMotion) rb.velocity = e.LastVel;"), "promotion retains grace timer and keep-motion guard");
+        Check(kernel.Contains("DamageGraceUntil[carS] = Time.time + 0.5f;") && kernel.Contains("var lastVel = SaneVel(e);") && kernel.Contains("if (!keepMotion) rb.velocity = lastVel;"), "promotion retains grace timer and keep-motion guard");
         Check(kernel.Contains("EntityProxyPresentation.WriteWheels(WS, e); EntityProxyPresentation.WriteEngine(WS, e); EntityCarSignals.WriteSignals(WS, e);") && kernel.Contains("EntityProxyPresentation.ReadWheels(r, e); EntityProxyPresentation.ReadEngine(r, e); EntityCarSignals.ReadSignals(r, e);"), "presentation tail call order remains wheels then engine then signals");
         BridgeReflect.Set("TLDRevamp.Net.EntityProxyPresentation.CopyFarShadowsM", "17");
         Check(EntityProxyPresentation.CopyFarShadowsM == 17, "bridge owner call has one LOD setting");

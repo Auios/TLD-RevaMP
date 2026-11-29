@@ -23,6 +23,8 @@ namespace TLDRevamp.Net
             public byte[] SettledState; public Vector3d FarPos; public Quaternion FarRot; public float FarFlushAt;
         }
         private sealed partial class SEnt { public byte[] RagdollKeyState, Tune; public uint RagdollKeyEpoch; }
+        private static void LaunchGuardReset() => RegistryFakes.Trace.Add("launch-reset");   // Entities.LaunchGuard
+        private static Vector3 SaneVel(Ent e) => e.LastVel;   // the real one caps it at the game's speed limit (Entities.LaunchGuard)
         private static readonly Dictionary<uint, Ent> ByNet = new(), PendingShare = new();
         private static readonly Dictionary<uint, SEnt> Server = new();
         private static uint _nextNet = 1;

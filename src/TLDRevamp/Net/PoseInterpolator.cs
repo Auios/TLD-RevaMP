@@ -150,6 +150,24 @@ namespace TLDRevamp.Net
             rot = s.Rot; vel = s.Vel;
             return true;
         }
+        /// The fastest the owner's own states say the object moved around the time being shown: the two states the curve
+        /// runs between (their sent speeds and the average speed from one to the other), or the newest one past it. The
+        /// shown path moves faster than this only by corrections blending out and display clock steps, which are not
+        /// motion: a physical copy steered by the path's speed was handed them as velocity (Entities.LaunchGuard).
+        public float SentSpeedNear()
+        {
+            if (_buf.Count == 0) return 0f;
+            var n = _buf[_buf.Count - 1];
+            if (_buf.Count == 1 || _renderT >= n.T) return n.Vel.magnitude;
+            if (_renderT <= _buf[0].T) return _buf[0].Vel.magnitude;
+            int i = _buf.Count - 2;
+            while (i > 0 && _buf[i].T > _renderT) i--;
+            var a = _buf[i]; var b = _buf[i + 1];
+            double h = b.T - a.T;
+            float avg = h > 1e-4 ? (float)(Math.Sqrt((b.Pos - a.Pos).sqrMagnitude) / h) : 0f;
+            return Math.Max(avg, Math.Max(a.Vel.magnitude, b.Vel.magnitude));
+        }
+
         /// How old the newest sample is in the owner's time (Newest carries it forward by this, capped): infinite with none.
         public double NewestAgeS(double now) => _buf.Count == 0 || _base == double.MaxValue ? double.PositiveInfinity : Math.Max(0.0, now - _base - _buf[_buf.Count - 1].T);
         public Quaternion LastRot => _buf.Count > 0 ? _buf[_buf.Count - 1].Rot : Quaternion.identity;

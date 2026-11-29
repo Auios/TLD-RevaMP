@@ -140,7 +140,7 @@ public class tankcapscript : Component { public bool disableCollider, canToggle,
 public class explosivescript : Component { public float forceNeeded; public int Calls; public void TryExplode(float force) { Calls++; } }
 public class explosionscript : Component
 {
-    public ParticleSystem particle = new ParticleSystem(); public static Action<explosionscript> During;
+    public ParticleSystem particle = new ParticleSystem(); public static Action<explosionscript> During; public float explosionDist;
     public void Explode(float pF, float distAdd) => During?.Invoke(this);
 }
 namespace TLDRevamp
@@ -175,6 +175,10 @@ namespace TLDRevamp.Net
         private sealed partial class SEnt { public int OwnerId; public bool HasState; public Vector3d Pos, Where; }
         private static readonly Dictionary<uint, SEnt> Server = new Dictionary<uint, SEnt>();
         private static readonly NetWriter WS = new NetWriter();
+        internal static readonly List<float> Blasts = new List<float>();
+        internal static void LaunchBlast(Vector3 at, float radius) => Blasts.Add(radius);   // the launch guard's note (Entities.LaunchGuard)
+        internal static int Shots;
+        internal static void LaunchShot() => Shots++;
         internal static bool Finite(Vector3d v) => Finite(v.x) && Finite(v.y) && Finite(v.z);
         internal static bool Finite(Quaternion q) => Finite(q.x) && Finite(q.y) && Finite(q.z) && Finite(q.w);
         internal static bool IsProxy(Component c) => c != null && ByNet.Values.Any(e => e.Proxy && (c.ParentComponent == e.Root || c == e.Root || e.Root?.tanks?.Contains(c) == true));

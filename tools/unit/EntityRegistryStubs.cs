@@ -255,7 +255,7 @@ namespace TLDRevamp.Net
     internal static partial class EntityPhysics
     {
         public class ContactRelay : Component { public uint NetId; }
-        public static void ResetFreedJoints() => RegistryFakes.Trace.Add("joints-reset"); public static void ResetCrashHolds() => RegistryFakes.Trace.Add("crash-reset"); public static void ResetStandInterpolation() => RegistryFakes.Trace.Add("stand-reset"); public static void ResetPhysicalCars() => RegistryFakes.Trace.Add("physical-reset");
+        public static void ResetFreedJoints() => RegistryFakes.Trace.Add("joints-reset"); public static void ResetCrashHolds() => RegistryFakes.Trace.Add("crash-reset"); public static void ResetCopyDepen() => RegistryFakes.Trace.Add("copy-depen-reset"); public static void ResetStandInterpolation() => RegistryFakes.Trace.Add("stand-reset"); public static void ResetPhysicalCars() => RegistryFakes.Trace.Add("physical-reset");
     }
     static class JoinLoading { public static void End(string why) => RegistryFakes.Trace.Add("join-end:" + why); }
     static class Session { public static string EndReason; public class Player { public int Id; public bool Host; public ulong SteamId; } public static void Reset() => RegistryFakes.Trace.Add("session-reset"); }

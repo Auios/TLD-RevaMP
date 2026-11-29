@@ -36,6 +36,7 @@ namespace TLDRevamp.Net
             private static void Prefix(explosionscript __instance, float pF, float distAdd)
             {
                 _blastDepth++;
+                if (Entities.InSession) Entities.LaunchBlast(__instance.transform.position, __instance.explosionDist + distAdd);   // what it throws is the blast's
                 if (!Entities.InSession || mainscript.s == null || (_replaying != null && __instance == _replaying)) return;
                 int type = BlastType(__instance);
                 if (type < 0) return;
