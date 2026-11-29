@@ -95,7 +95,7 @@ namespace TLDRevamp.Fixes
             for (int i = 0; i < n; i++)
             {
                 var c = _hits[i].collider;
-                if (c == null || c.transform.root == root) continue;
+                if (c == null || c.transform.root == root || NotGroundYet(c)) continue;
                 if (_hits[i].distance < nearest) { nearest = _hits[i].distance; under = c; }
             }
             // the reach rule for loose items only: one in something (a car's trunk, bolted on) has that something as its
@@ -130,6 +130,27 @@ namespace TLDRevamp.Fixes
         /// building still to come there (PendingBuildings: its chunk not made yet, a building near it waiting to be placed
         /// or not shown), lets it go as the game does. Nothing under it at all (terrain not made yet) still waits.
         /// A/B: false = before 2026-11-29 (out of reach waits, whatever is under it).
+        /// Another item still frozen is no ground yet: what it stands on may be missing too. A sausage in a fridge in a
+        /// generated house's well (2026-11-29) was let go at a load onto the fridge's shelf while the fridge itself still
+        /// waited for the well; it had been saved 4 cm into the shelf, was pushed out downward, and fell ~220 m (the fridge,
+        /// let go 3 s later, stayed). Now such an item counts once it is let go itself (a stack comes down from the bottom,
+        /// a pass each). A network copy (its owner moves it) and a buried item (frozen for good) are ground as before.
+        /// A/B: false = before 2026-11-29 (anything but the item itself is ground).
+        public static bool FrozenNotGround = true;
+        public static long FrozenSkipped;
+        /// Set by the plugin (Net.Entities.IsPresentationCopy); unset (the unit tests), no item is a copy.
+        internal static System.Func<Component, bool> IsCopy;
+        private static bool NotGroundYet(Collider c)
+        {
+            if (!FrozenNotGround) return false;
+            var rb = c.attachedRigidbody;
+            if (rb == null || !rb.isKinematic) return false;
+            var t = c.GetComponentInParent<tosaveitemscript>();
+            if (t == null || t.buried || (IsCopy != null && IsCopy(t))) return false;
+            FrozenSkipped++;
+            return true;
+        }
+
         public static bool GroundThere = true;
         public static long GroundThereCarried;
         /// Set by the plugin (PendingBuildings.At); unset (the unit tests), a building is always taken to be coming.
@@ -161,7 +182,7 @@ namespace TLDRevamp.Fixes
             int n = Physics.OverlapBoxNonAlloc(centre, half, _over, Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             var root = it.transform.root;
             for (int i = 0; i < n; i++)
-                if (_over[i] != null && _over[i].transform.root != root) { FootprintCarried++; return true; }
+                if (_over[i] != null && _over[i].transform.root != root && !NotGroundYet(_over[i])) { FootprintCarried++; return true; }
             return false;
         }
 
@@ -225,6 +246,6 @@ namespace TLDRevamp.Fixes
 
         public static string Stats => "{\"enabled\":" + ("true") + ",\"held\":" + Held + ",\"heldFar\":" + HeldFar +
                                       ",\"released\":" + Released + ",\"timedOut\":" + TimedOut + ",\"waiting\":" + _held.Count +
-                                      ",\"footprint\":" + (Footprint ? "true" : "false") + ",\"footprintCarried\":" + FootprintCarried + ",\"buildingUnder\":" + (BuildingUnder ? "true" : "false") + ",\"buildingCarried\":" + BuildingCarried + ",\"flyersLetGo\":" + FlyersLetGo + ",\"groundThere\":" + (GroundThere ? "true" : "false") + ",\"groundThereCarried\":" + GroundThereCarried + ",\"hitchPairs\":" + (HitchPairs ? "true" : "false") + ",\"heldForPartner\":" + HeldForPartner + ",\"partnersLetGo\":" + PartnersLetGo + "}";
+                                      ",\"footprint\":" + (Footprint ? "true" : "false") + ",\"footprintCarried\":" + FootprintCarried + ",\"buildingUnder\":" + (BuildingUnder ? "true" : "false") + ",\"buildingCarried\":" + BuildingCarried + ",\"flyersLetGo\":" + FlyersLetGo + ",\"groundThere\":" + (GroundThere ? "true" : "false") + ",\"groundThereCarried\":" + GroundThereCarried + ",\"frozenNotGround\":" + (FrozenNotGround ? "true" : "false") + ",\"frozenSkipped\":" + FrozenSkipped + ",\"hitchPairs\":" + (HitchPairs ? "true" : "false") + ",\"heldForPartner\":" + HeldForPartner + ",\"partnersLetGo\":" + PartnersLetGo + "}";
     }
 }

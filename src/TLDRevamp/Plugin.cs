@@ -155,6 +155,7 @@ namespace TLDRevamp
             Net.ModObjects.Install();   // the multiplayer API other mods reference (TLDRevamp.Multiplayer.dll)
             Replay.ReplayMods.Install();   // and its replay channels (API 4)
             Fixes.UnfreezeOnGround.BuildingComingAt = Fixes.PendingBuildings.At;   // the ground hold asks whether a building is still to come
+            Fixes.UnfreezeOnGround.IsCopy = Net.Entities.IsPresentationCopy;   // and whether a frozen item under it is another player's copy
             // The XR session (issue #41). OpenXR is what the game ships and what it uses; the bridge only owns the
             // loader's life when the session is asked for. The no-pre-init loader is a deliberate fallback and is off
             // by default: the plain loader is the one the game expects.

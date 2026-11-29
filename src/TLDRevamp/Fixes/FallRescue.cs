@@ -43,12 +43,22 @@ namespace TLDRevamp.Fixes
             }
         }
 
-        /// Anything under it (not itself) within 300 m to land on: a cave, a cellar, a building's floor.
+        /// Anything under it (not itself) within 300 m to land on: a cave, a cellar, a building's floor. Not something falling
+        /// too: two rubber dolls a generated house put over a gap in its well fell side by side, each found the other "under"
+        /// it, and neither came back up; they fell until the game froze them 200 m away (-192 m, 2026-11-29).
+        /// A/B: FallingNotBelow false = anything counts (before 2026-11-29).
+        public static bool FallingNotBelow = true;
+        public static long FallingSkipped;
         private static bool Below(tosaveitemscript it, Vector3 p)
         {
             var root = it.transform.root;
             foreach (var h in Physics.RaycastAll(p + Vector3.up * 0.5f, Vector3.down, 300f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                if (h.collider != null && h.collider.transform.root != root) return true;
+            {
+                if (h.collider == null || h.collider.transform.root == root) continue;
+                var rb = h.collider.attachedRigidbody;
+                if (FallingNotBelow && rb != null && !rb.isKinematic && rb.velocity.y < -FallingMs) { FallingSkipped++; continue; }
+                return true;
+            }
             return false;
         }
 

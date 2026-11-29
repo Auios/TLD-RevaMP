@@ -199,6 +199,23 @@ static class TeleportPlacementTest
         var p9 = plank();
         Check(!(bool)prefix.Invoke(null, new object[] { p9, true }) && p9.RB.isKinematic, "nothing under it at all (terrain not made yet): held");
         hold.SetValue(null, null);
+        // on another item that is still frozen (a sausage in a fridge waiting for its well): held until that item is let go
+        var fridge = new tosaveitemscript(); fridge.RB = new Rigidbody { transform = fridge.transform, isKinematic = true };
+        var shelf = new Collider { transform = fridge.transform, attachedRigidbody = fridge.RB };
+        Physics.Hits = p => new[] { new RaycastHit { collider = shelf, point = new Vector3(p.x, 2.9f, p.z), distance = 0.4f } };
+        Physics.Box = (p, e) => new[] { shelf };
+        var p10 = plank();
+        Check(!(bool)prefix.Invoke(null, new object[] { p10, true }) && p10.RB.isKinematic, "on a frozen item: held");
+        fridge.RB.isKinematic = false;
+        Check((bool)prefix.Invoke(null, new object[] { p10, true }), "that item let go: let go too");
+        fridge.RB.isKinematic = true; fridge.buried = true;
+        var p11 = plank();
+        Check((bool)prefix.Invoke(null, new object[] { p11, true }), "a buried item (frozen for good) is ground");
+        fridge.buried = false;
+        TLDRevamp.Fixes.UnfreezeOnGround.FrozenNotGround = false;
+        var p12 = plank();
+        Check((bool)prefix.Invoke(null, new object[] { p12, true }), "A/B: FrozenNotGround off, a frozen item is ground (before)");
+        TLDRevamp.Fixes.UnfreezeOnGround.FrozenNotGround = true;
         Console.WriteLine($"Teleport placement: {checks} checks passed");
     }
 }
