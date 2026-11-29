@@ -241,7 +241,7 @@ namespace TLDRevamp.Net
             private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
             {
                 var p = new Fixes.GamePatch("HardcoreRustyBody", instructions);
-                p.Loads(AccessTools.Field(typeof(partconditionscript), nameof(partconditionscript.state)), AccessTools.Method(typeof(Hardcore), nameof(CrashState)), 2);
+                p.Loads(GameLookups.Field(typeof(partconditionscript), nameof(partconditionscript.state)), AccessTools.Method(typeof(Hardcore), nameof(CrashState)), 2);
                 return p.Result(ref CrashPatched);
             }
         }
