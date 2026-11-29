@@ -147,6 +147,7 @@ namespace TLDRevamp.Net
                 foreach (var c in _partners)
                 {
                     var car = c.E.Root.car;
+                    if ((car.transform.position - at).sqrMagnitude > 225f) continue;   // 15 m: beyond any car's box
                     var b = CarLocalBounds(car);
                     float r = b.extents.magnitude + 1f;
                     if ((car.transform.position - at).sqrMagnitude > r * r) continue;
